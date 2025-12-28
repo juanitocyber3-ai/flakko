@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flakko</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111">
+<style>
+body{font-family:Arial;margin:0;background:#f4f4f4}
+header{background:#111;color:white;padding:15px;text-align:center;font-size:20px}
+section{padding:15px}
+button{width:100%;padding:12px;margin:6px 0;font-size:16px;border:none;border-radius:8px}
+input{width:100%;padding:10px;margin:5px 0}
+.card{background:white;padding:15px;border-radius:10px;margin-bottom:10px}
+.dl{background:#ddd;padding:8px;border-radius:6px;margin-top:15px;font-weight:bold}
+.green{color:green;font-weight:bold}
+.red{color:red;font-weight:bold}
+.orange{color:orange;font-weight:bold}
+small{display:block;margin-top:5px;color:#555}
+</style>
+</head>
+<body>
+<header>Flakko</header>
+<section id="menu">
+  <button onclick="mostrar('registrar')">Registrar LC</button>
+  <button onclick="mostrar('historial')">Historial</button>
+</section>
+<section id="registrar" style="display:none">
+  <div class="card">
+    <h3>Registrar LC</h3>
+    <input id="lc" placeholder="LC">
+    <input id="cantidad" type="number" placeholder="Cantidad">
+    <input id="dl" placeholder="DL">
+    <input id="rack" type="number" placeholder="Rack">
+    <button onclick="guardar()">Guardar y surtir</button>
+    <button onclick="volver()">Regresar</button>
+  </div>
+</section>
+<section id="surtido" style="display:none"></section>
+<section id="historial" style="display:none"></section>
+<script>
+let data = JSON.parse(localStorage.getItem('flakko') || '[]');
+let lcActual = localStorage.getItem('lcActual') || '';
+const guardarLS = () => localStorage.setItem('flakko', JSON.stringify(data));
+function mostrar(id){
+  document.querySelectorAll('section').forEach(s=>s.style.display='none');
+  document.getElementById(id).style.display='block';
+  if(id==='surtido') cargarSurtido();
+  if(id==='historial') cargarHistorial();
+}
+function volver(){mostrar('menu');}
+function guardar(){
+  let lc = lcInput.value.trim();
+  let cantidad = Number(cantidadInput.value);
+  let dl = dlInput.value.trim();
+  let rack = Number(rackInput.value);
+  if(!lc || !cantidad || !dl || !rack) return alert('Completa todos los datos');
+  data.push({id:Date.now(), lc, cantidad, dl, rack, estado:'pendiente'});
+  lcActual = lc;
+  localStorage.setItem('lcActual', lcActual);
+  guardarLS();
+  limpiarInputs();
+  mostrar('surtido');
+}
+function limpiarInputs(){[lcInput,cantidadInput,dlInput,rackInput].forEach(i=>i.value='');}
+function colorEstado(e){return e==='surtido'?'green':e==='sin cable en rack'?'red':'orange';}
+function cargarSurtido(){
+  let div = document.getElementById('surtido');
+  let registros = data.filter(r=>r.lc===lcActual);
+  let dls = [...new Set(registros.map(r=>r.dl))];
+  let html = `<h3>Surtido LC: ${lcActual}</h3>`;
+  dls.forEach(dl=>{
+    let porDL = registros.filter(r=>r.dl===dl).sort((a,b)=>a.rack-b.rack);
+    let pendiente = porDL.filter(r=>r.estado!=='surtido').reduce((s,r)=>s+r.cantidad,0);
+    html += `<div class="dl">DL ${dl}<small>Pendiente: ${pendiente}</small></div>`;
+    porDL.forEach(r=>{
+      html += `<div class="card">
+        <b>Rack:</b> ${r.rack}<br>
+        <b>Cantidad:</b> ${r.cantidad}<br>
+        <b class="${colorEstado(r.estado)}">${r.estado}</b>
+        <button onclick="cambiarEstado(${r.id},'sin cable en rack')">❌ Sin cable</button>
+        <button onclick="cambiarEstado(${r.id},'surtido')">✅ Surtido</button>
+      </div>`;
+    });
+  });
+  html += `<button onclick="volver()">Regresar</button>`;
+  div.innerHTML = html;
+}
+function cambiarEstado(id, estado){
+  let r = data.find(x=>x.id===id);
+  r.estado = estado;
+  guardarLS();
+  cargarSurtido();
+}
+function cargarHistorial(){
+  let div = document.getElementById('historial');
+  let ordenado = data.slice().sort((a,b)=>a.lc.localeCompare(b.lc)||a.rack-b.rack);
+  let html = `<h3>Historial</h3>`;
+  ordenado.forEach(r=>{
+    html += `<div class="card">
+      <b>${r.lc}</b> | DL ${r.dl} | Rack ${r.rack} |
+      <span class="${colorEstado(r.estado)}">${r.estado}</span>
+      <button onclick="borrar(${r.id})">🗑️</button>
+    </div>`;
+  });
+  html += `<button onclick="borrarTodo()">🗑️ Borrar todo</button>
+           <button onclick="volver()">Regresar</button>`;
+  div.innerHTML = html;
+}
+function borrar(id){
+  if(confirm('¿Borrar registro?')){
+    data = data.filter(r=>r.id!==id);
+    guardarLS();
+    cargarHistorial();
+  }
+}
+function borrarTodo(){
+  if(confirm('¿Borrar TODO?')){
+    data=[];
+    localStorage.clear();
+    volver();
+  }
+}
+const lcInput=document.getElementById('lc');
+const cantidadInput=document.getElementById('cantidad');
+const dlInput=document.getElementById('dl');
+const rackInput=document.getElementById('rack');
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js");
+}
+</script>
+</body>
+</html>
+
+{
+  "name":"Flakko",
+  "short_name":"Flakko",
+  "start_url":".",
+  "display":"standalone",
+  "background_color":"#111",
+  "theme_color":"#111",
+  "orientation":"portrait",
+  "icons":[
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
+const CACHE="flakko-v1";
+self.addEventListener("install",e=>{
+ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(["./","./index.html","./manifest.json"])));
+});
+self.addEventListener("fetch",e=>{
+ e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));
+});
